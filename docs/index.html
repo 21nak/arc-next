@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>arc-next: an Arc-style sidebar on Chrome's native vertical tabs</title>
+<meta name="description" content="A free, open-source Chrome extension for people moving from Arc. Favorites, Spaces, a command bar, auto-archive and Arc import, on Chrome's own vertical tabs. No side panel.">
+<link rel="canonical" href="https://talkwithkeyboard.github.io/arc-next/">
+<link rel="icon" href="site/icon32.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="arc-next: an Arc-style sidebar on Chrome's native vertical tabs">
+<meta property="og:description" content="Favorites, Spaces, a command bar, auto-archive and Arc import for Chrome. Free, open source, fully local.">
+<meta property="og:url" content="https://talkwithkeyboard.github.io/arc-next/">
+<meta property="og:image" content="https://talkwithkeyboard.github.io/arc-next/site/marquee-1400x560.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"arc-next","applicationCategory":"BrowserApplication","operatingSystem":"Chrome on macOS, Windows, Linux","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/license/mit","url":"https://talkwithkeyboard.github.io/arc-next/","downloadUrl":"https://chromewebstore.google.com/detail/arc-next/pdjfhfbahgalbcpabpghbhobacmimjbk","description":"An Arc-style sidebar on Chrome's native vertical tabs: Favorites, Spaces, a command bar, auto-archive and Arc import."}
+</script>
+<style>
+  /* Same paper, card and blue as the extension's own pages (onboarding.html). */
+  @font-face { font-family: "Instrument Serif"; src: url(site/InstrumentSerif.woff2) format("woff2"); font-display: swap; }
+  :root { --bg: #fbf8f1; --dots: #d6cfbd; --panel: #fff; --drop: rgb(30 30 60 / .16);
+    --fg: #17182a; --dim: #5a5d6b; --line: #e3dccb; --accent: #1f66ff; --on-accent: #fff; --key: #f4efe4; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1d23; --dots: #34363f; --panel: #272932; --drop: rgb(0 0 0 / .5);
+      --fg: #ecebe6; --dim: #a3a5b3; --line: #3a3c47; --accent: #7aa5ff; --on-accent: #14151a; --key: #1c1d23; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg) radial-gradient(var(--dots) 1px, transparent 1.2px) 0 0 / 16px 16px; color: var(--fg);
+    font: 400 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  .wrap { width: min(1000px, 100%); margin: 0 auto; padding: 0 24px; }
+  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  code { font: 14px/1.4 ui-monospace, Menlo, monospace; background: var(--key); border: 1px solid var(--line); padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+  h1, h2 { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; line-height: 1.08; margin: 0; text-wrap: balance; }
+  h1 { font-size: clamp(42px, 7vw, 72px); }
+  h2 { font-size: clamp(30px, 4.5vw, 44px); }
+  h3 { font-size: 20px; margin: 0 0 6px; }
+  p { margin: 0; }
+  header.nav { display: flex; align-items: center; gap: 10px; padding-block: 22px; }
+  header.nav strong { font: 400 28px/1 "Instrument Serif", Georgia, serif; }
+  header.nav a { margin-left: auto; color: var(--dim); text-decoration: none; font-size: 15px; }
+  .hero { padding-block: 48px 40px; display: grid; gap: 22px; justify-items: start; }
+  .hero p { font-size: 20px; color: var(--dim); max-width: 34em; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; }
+  .btn { background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; padding: 14px 26px; border-radius: 999px; }
+  .btn.ghost { background: var(--panel); color: var(--fg); border: 1px solid var(--line); padding: 13px 25px; }
+  .btn:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .small { font-size: 14px; color: var(--dim); }
+  .video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 50px var(--drop); background: #000; }
+  img.shot { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 20px 50px var(--drop); }
+  section { padding-block: 44px; }
+  .lead { color: var(--dim); max-width: 38em; margin-top: 14px; }
+  .feature { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 36px; align-items: center; padding-block: 28px; }
+  .feature:nth-of-type(even) .text { order: 2; }
+  .feature p { color: var(--dim); }
+  @media (max-width: 760px) { .feature { grid-template-columns: minmax(0, 1fr); gap: 16px; } .feature:nth-of-type(even) .text { order: 0; } }
+  kbd { font: 600 14px/1 system-ui, sans-serif; padding: 3px 7px; border-radius: 6px; background: var(--key); border: 1px solid var(--line); white-space: nowrap; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 24px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; }
+  .card p { color: var(--dim); font-size: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 32px 34px; }
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; margin-top: 10px; }
+  summary { cursor: pointer; font-weight: 600; padding: 16px 20px; list-style: none; display: flex; justify-content: space-between; gap: 16px; border-radius: 14px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--dim); font-weight: 400; font-size: 22px; line-height: 1; }
+  details[open] summary::after { content: "\2212"; }
+  summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  details p { color: var(--dim); padding: 0 20px 18px; max-width: 44em; }
+  .end { text-align: center; justify-items: center; }
+  footer.wrap { padding-block: 48px 56px; margin-top: 56px; border-top: 1px solid var(--line); }
+  footer p + p { margin-top: 8px; }
+</style>
+
+<header class="nav wrap">
+  <img src="site/icon256.png" width="36" height="36" alt="">
+  <strong>arc-next</strong>
+  <a href="https://github.com/TalkWIthKeyboard/arc-next">GitHub</a>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>A bit of Arc, back in Chrome.</h1>
+    <p>arc-next is an Arc-style sidebar for Chrome. Favorites, Spaces, a command bar and tabs that tidy themselves, on the vertical tabs Chrome already has. No side panel.</p>
+    <div class="cta">
+      <a class="btn" href="https://chromewebstore.google.com/detail/arc-next/pdjfhfbahgalbcpabpghbhobacmimjbk">Add to Chrome</a>
+      <a class="btn ghost" href="https://github.com/TalkWIthKeyboard/arc-next">View on GitHub</a>
+    </div>
+    <p class="small">Free and open source. No account, no server, no analytics. macOS, Windows and Linux.</p>
+  </div>
+  <iframe class="video" src="https://www.youtube-nocookie.com/embed/b3C-Mxbsp34?rel=0" title="arc-next demo, 71 seconds" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+
+  <section>
+    <div class="panel">
+    <h2>Why not another side panel?</h2>
+    <p class="lead">Most Arc-style extensions draw their own tab list inside Chrome's side panel. You end up with two tab lists, and the drawn one never quite keeps up with the real one. arc-next works on Chrome's own vertical tabs instead, so there is one sidebar and it is the browser's.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>The parts of Arc that stuck</h2>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Favorites</h3>
+        <p>Pin a tab and it remembers its address. <kbd>⌃R</kbd> (<kbd>Alt+R</kbd> on Windows and Linux) takes it back there. <kbd>⌘W</kbd> resets it instead of closing it, so a Favorite only goes away when you unpin it.</p>
+      </div>
+      <img class="shot" src="site/2-favorites.png" width="1280" height="800" loading="lazy" alt="Pinned tabs acting as Favorites at the top of Chrome's vertical tabs">
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Spaces</h3>
+        <p>One shortcut puts the current page into a tab group named "🧲 Space", and takes it out again. Pages in a Space are as steady as Favorites. Links to other sites open in a Peek window over the page.</p>
+      </div>
+      <img class="shot" src="site/3-space.png" width="1280" height="800" loading="lazy" alt="A tab group named Space holding pinned pages in the sidebar">
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Command bar</h3>
+        <p><kbd>⌘T</kbd> or <kbd>Ctrl+T</kbd> opens one box for open tabs, bookmarks, history and web search. Open pages show "Switch to Tab", and results are ranked the way Chrome's address bar ranks them.</p>
+      </div>
+      <img class="shot" src="search-typing.png" loading="lazy" alt="Command bar results listing open tabs, bookmarks and history">
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Mini player</h3>
+        <p>With Chrome's automatic picture-in-picture turned on, a video playing with sound moves to a small window when you switch tabs.</p>
+      </div>
+      <img class="shot" src="site/4-mini-player.png" width="1280" height="800" loading="lazy" alt="A video playing in a small picture-in-picture window over another tab">
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Import from Arc</h3>
+        <p>Bring your Arc sidebar over from <code>StorableSidebar.json</code> or Arc's Markdown export. Favorites become pinned tabs. Spaces and folders become tab groups.</p>
+      </div>
+      <img class="shot" src="site/5-arc-import.png" width="1280" height="800" loading="lazy" alt="The import screen listing Arc Spaces to bring into Chrome">
+    </div>
+
+    <div class="cards">
+      <div class="card"><h3>Today</h3><p>Tabs outside Favorites and Spaces close after 12 idle hours. Change that to 1, 3 or 7 days, or turn it off. Tabs playing audio are never closed.</p></div>
+      <div class="card"><h3>Peek</h3><p>Links out of a Favorite or a Space open in a floating window. Click away to dismiss it, or keep it as a tab.</p></div>
+      <div class="card"><h3>Sidebar backup</h3><p>A local copy of your pinned tabs and groups is rebuilt if Chrome ever starts without them.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Questions</h2>
+    <p class="lead" style="margin-bottom:20px">Arc stops working on December 22, 2026. If you are moving to Chrome, these come up most.</p>
+    <details>
+      <summary>Is this an Arc alternative, or a Chrome extension?</summary>
+      <p>It is a Chrome extension. If you want a whole new browser, look at Zen or Dia. If you want to stay on Chrome, with all your extensions, and keep the Arc habits you rely on, that is what arc-next is for.</p>
+    </details>
+    <details>
+      <summary>How do I turn on vertical tabs in Chrome?</summary>
+      <p>Right-click the tab strip and choose "Show Tabs Vertically". The welcome page shows this step after you install. arc-next also works with the normal horizontal tab strip.</p>
+    </details>
+    <details>
+      <summary>Can I bring my Arc Spaces and pinned tabs with me?</summary>
+      <p>Yes. On macOS, arc-next reads Arc's <code>StorableSidebar.json</code>. On Windows, open Arc's Settings, choose Advanced, then Export Data, and import that Markdown file. Do the export before Arc stops working. You choose which Spaces to import.</p>
+    </details>
+    <details>
+      <summary>Why does it ask for access to all sites, history and bookmarks?</summary>
+      <p>The command bar is drawn on the page you are on, and it searches your history and bookmarks. Everything is read locally. arc-next makes no network requests of its own, and the <a href="https://github.com/TalkWIthKeyboard/arc-next">source is on GitHub</a>.</p>
+    </details>
+    <details>
+      <summary>Do the shortcuts work right after install?</summary>
+      <p>Chrome does not let an extension take <kbd>⌘T</kbd> or <kbd>⌘D</kbd> on its own. You set them once at <code>chrome://extensions/shortcuts</code>, and the welcome page walks you through it.</p>
+    </details>
+  </section>
+
+  <section class="hero end" style="padding-block:20px 0">
+    <h2>For everyone who will miss Arc.</h2>
+    <div class="cta">
+      <a class="btn" href="https://chromewebstore.google.com/detail/arc-next/pdjfhfbahgalbcpabpghbhobacmimjbk">Add to Chrome</a>
+      <a class="btn ghost" href="https://github.com/TalkWIthKeyboard/arc-next">Read the source</a>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap small">
+  <p>arc-next is an independent open-source project under the MIT license. It is not affiliated with or endorsed by The Browser Company or Atlassian. "Arc" is a trademark of its owner.</p>
+  <p><a href="https://github.com/TalkWIthKeyboard/arc-next/blob/main/PRIVACY.md">Privacy</a> · <a href="https://github.com/TalkWIthKeyboard/arc-next">GitHub</a> · <a href="https://chromewebstore.google.com/detail/arc-next/pdjfhfbahgalbcpabpghbhobacmimjbk">Chrome Web Store</a></p>
+</footer>
+</html>
