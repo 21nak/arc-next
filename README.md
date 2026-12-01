@@ -168,3 +168,5 @@ Type a few letters:
 ## License
 
 MIT. The search ranking is ported from Chromium (BSD-3-Clause); see [LICENSE](LICENSE).
+
+<a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" height="28"></a>
