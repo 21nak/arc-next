@@ -7,6 +7,7 @@
 <meta name="description" content="Free, open-source Chrome extension for people moving from Arc. Favorites, Spaces, command bar, auto-archive and Arc import on Chrome's native vertical tabs.">
 <link rel="canonical" href="https://talkwithkeyboard.github.io/arc-next/">
 <link rel="icon" href="site/icon32.png">
+<link rel="preload" as="font" type="font/woff2" href="site/InstrumentSerif.woff2" crossorigin>
 <meta property="og:type" content="website">
 <meta property="og:title" content="arc-next: Arc-style sidebar and Spaces Chrome extension">
 <meta property="og:description" content="Favorites, Spaces, a command bar, auto-archive and Arc import for Chrome. Free, open source, fully local.">
@@ -55,10 +56,10 @@
   summary:hover { color: var(--accent); }
   .btn:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .small { font-size: 14px; color: var(--dim); }
-  .video { all: unset; box-sizing: border-box; display: block; width: 100%; aspect-ratio: 16 / 10; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 50px var(--drop); background: #000 center / cover; position: relative; cursor: pointer; overflow: hidden; }
+  .video { all: unset; box-sizing: border-box; display: block; width: 100%; aspect-ratio: 16 / 10; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 50px var(--drop); background: #000; position: relative; cursor: pointer; overflow: hidden; }
   .video:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .video span { position: absolute; left: 20px; bottom: 20px; background: var(--accent); color: var(--on-accent); font-weight: 600; padding: 12px 20px; border-radius: 999px; }
-  .video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .video iframe, .video img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
   img.shot { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 20px 50px var(--drop); }
   section { padding-block: 44px; }
   .lead { color: var(--dim); max-width: 38em; margin-top: 14px; }
@@ -85,7 +86,7 @@
 </style>
 
 <header class="nav wrap">
-  <img src="site/icon256.png" width="36" height="36" alt="">
+  <img src="site/icon96.png" width="36" height="36" alt="">
   <strong>arc-next</strong>
   <a href="https://github.com/TalkWIthKeyboard/arc-next">GitHub</a>
   <a class="btn" href="https://chromewebstore.google.com/detail/arc-next/pdjfhfbahgalbcpabpghbhobacmimjbk">Add to Chrome</a>
@@ -102,7 +103,7 @@
     </div>
     <p class="small">No account, no server, no analytics. macOS, Windows and Linux. Arc stops working on December 22, 2026, and you can bring your sidebar with you.</p>
   </div>
-  <button class="video" type="button" style="background-image:url(site/1-command-bar.png)" aria-label="Play the 71-second demo video"><span>▶ Watch the 71-second demo</span></button>
+  <button class="video" type="button"><img src="site/1-command-bar.webp" width="1280" height="800" alt="The arc-next command bar open over a page, with Chrome's vertical tabs on the left" fetchpriority="high"><span>▶ Watch the 71-second demo</span></button>
   <script>
     // The YouTube player loads only on click, so the page itself stays light.
     document.querySelector('.video').addEventListener('click', (e) => {
@@ -125,7 +126,7 @@
         <h3>Favorites</h3>
         <p>Pin a tab and it remembers its address. <kbd>⌃R</kbd> (<kbd>Alt+R</kbd> on Windows and Linux) takes it back there. <kbd>⌘W</kbd> or <kbd>Ctrl+W</kbd> resets it instead of closing it, so a Favorite stays until you unpin it.</p>
       </div>
-      <img class="shot" src="site/2-favorites.png" width="1280" height="800" loading="lazy" alt="Pinned tabs acting as Favorites at the top of Chrome's vertical tabs">
+      <img class="shot" src="site/2-favorites.webp" width="1280" height="800" loading="lazy" alt="Pinned tabs acting as Favorites at the top of Chrome's vertical tabs">
     </div>
 
     <div class="feature">
@@ -133,7 +134,7 @@
         <h3>Spaces</h3>
         <p>One shortcut (we suggest <kbd>⌘D</kbd> or <kbd>Ctrl+D</kbd>) puts the current page into a tab group named "🧲 Space", and takes it out again. Like Favorites, pages in a Space stay put: they reset instead of closing.</p>
       </div>
-      <img class="shot" src="site/3-space.png" width="1280" height="800" loading="lazy" alt="A tab group named Space holding pinned pages in the sidebar">
+      <img class="shot" src="site/3-space.webp" width="1280" height="800" loading="lazy" alt="A tab group named Space holding pinned pages in the sidebar">
     </div>
 
     <div class="feature">
@@ -141,7 +142,7 @@
         <h3>Command bar</h3>
         <p><kbd>⌘T</kbd> or <kbd>Ctrl+T</kbd> opens one box for open tabs, bookmarks, history and web search. Open pages show "Switch to Tab", and results are ranked the way Chrome's address bar ranks them.</p>
       </div>
-      <img class="shot" src="site/1-command-bar.png" width="1280" height="800" loading="lazy" alt="Command bar results listing open tabs, bookmarks and history">
+      <img class="shot" src="site/1-command-bar.webp" width="1280" height="800" loading="lazy" alt="Command bar results listing open tabs, bookmarks and history">
     </div>
 
     <div class="feature">
@@ -149,7 +150,7 @@
         <h3>Mini player</h3>
         <p>Switch tabs while a video is playing and it moves into a small floating player, then goes back when you return. It uses Chrome's automatic picture-in-picture, which you turn on once.</p>
       </div>
-      <img class="shot" src="site/4-mini-player.png" width="1280" height="800" loading="lazy" alt="A video playing in a small picture-in-picture window over another tab">
+      <img class="shot" src="site/4-mini-player.webp" width="1280" height="800" loading="lazy" alt="A video playing in a small picture-in-picture window over another tab">
     </div>
 
     <div class="feature">
@@ -157,7 +158,7 @@
         <h3>Import from Arc to Chrome</h3>
         <p>Bring your Arc sidebar over from <code>StorableSidebar.json</code> or Arc's Markdown export. Favorites become pinned tabs. Spaces and folders become tab groups.</p>
       </div>
-      <img class="shot" src="site/5-arc-import.png" width="1280" height="800" loading="lazy" alt="The import screen listing Arc Spaces to bring into Chrome">
+      <img class="shot" src="site/5-arc-import.webp" width="1280" height="800" loading="lazy" alt="The import screen listing Arc Spaces to bring into Chrome">
     </div>
 
     <div class="cards">
