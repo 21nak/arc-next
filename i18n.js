@@ -33,6 +33,8 @@ const S = {
     copyUrl: 'Copy Link',
     copied: 'Copied',
     closePeek: 'Close',
+    autoTabGroups: 'Auto-group tabs by domain',
+    dissolveLonelyGroup: 'Dissolve 1-tab groups',
 
     getStarted: 'Get started',
     done: 'Done',
@@ -147,6 +149,8 @@ const S = {
     copyUrl: '复制链接',
     copied: '已复制',
     closePeek: '关闭',
+    autoTabGroups: '按域名自动归组（含外部链接）',
+    dissolveLonelyGroup: '组内仅剩 1 个标签时解散',
 
     getStarted: '开始',
     done: '完成',
@@ -259,6 +263,8 @@ const S = {
     copyUrl: '複製連結',
     copied: '已複製',
     closePeek: '關閉',
+    autoTabGroups: '依網域自動分組（含外部連結）',
+    dissolveLonelyGroup: '群組僅剩 1 個分頁時解散',
 
     getStarted: '開始',
     done: '完成',
@@ -371,6 +377,8 @@ const S = {
     copyUrl: 'リンクをコピー',
     copied: 'コピー済み',
     closePeek: '閉じる',
+    autoTabGroups: 'ドメイン別に自動グループ化',
+    dissolveLonelyGroup: 'タブが1つだけのグループを解除',
 
     getStarted: 'はじめる',
     done: '完了',

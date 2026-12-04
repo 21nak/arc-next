@@ -1,5 +1,8 @@
 import { ready, t } from './i18n.js';
 import { assign, claim, host, idle, MARK, stale } from './lib.js';
+import { registerTabGroupPolicies } from './tab-groups.js';
+
+registerTabGroupPolicies();
 
 const isWeb = (url) => /^https?:/.test(url || '');
 const managed = (groupId) =>
