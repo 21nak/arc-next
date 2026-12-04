@@ -13,7 +13,14 @@ if (window.top !== window.self) {
   addEventListener(
     'keydown',
     (e) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) {
+      if (e.defaultPrevented) return;
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        send('expand');
+        return;
+      }
+      if (e.key === 'Escape') {
         const el = document.activeElement;
         const editing = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
         if (!editing) {

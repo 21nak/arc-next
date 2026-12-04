@@ -77,7 +77,14 @@
     addEventListener(
       'keydown',
       (e) => {
-        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        if (e.defaultPrevented) return;
+        if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          chrome.runtime.sendMessage({ expand: true });
+          return;
+        }
+        if (e.key !== 'Escape') return;
         const el = document.activeElement;
         if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
         chrome.runtime.sendMessage({ closePopupPeek: true });
@@ -174,7 +181,7 @@
         display: flex; flex-direction: column; gap: 8px; padding-top: 2px;
       }
       .btn {
-        all: unset; width: 34px; height: 34px; border-radius: 999px; cursor: pointer;
+        all: unset; position: relative; width: 34px; height: 34px; border-radius: 999px; cursor: pointer;
         display: flex; align-items: center; justify-content: center;
         color: #fff; background: rgb(32 35 44 / .82); backdrop-filter: blur(12px);
         box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18), 0 4px 14px rgb(0 0 0 / .28);
@@ -183,11 +190,29 @@
       .btn:hover { background: rgb(52 56 68 / .94); transform: scale(1.06); }
       .btn:active { transform: scale(.96); }
       .btn:focus-visible { outline: 2px solid #8cabe4; outline-offset: 2px; }
-      .btn svg { width: 15px; height: 15px; }
+      .btn svg { width: 15px; height: 15px; pointer-events: none; }
+      .tip {
+        position: absolute; right: calc(100% + 10px); top: 50%;
+        transform: translate3d(4px, -50%, 0); opacity: 0; pointer-events: none;
+        display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+        padding: 6px 10px; border-radius: 8px;
+        font: 500 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #fff;
+        background: rgb(24 27 34 / .94); backdrop-filter: blur(12px);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16), 0 6px 20px rgb(0 0 0 / .35);
+        transition: opacity 120ms ease, transform 140ms cubic-bezier(.22, 1, .36, 1);
+      }
+      .tip kbd {
+        font: 500 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        padding: 2px 5px; border-radius: 4px; color: rgb(255 255 255 / .82);
+        background: rgb(255 255 255 / .14);
+      }
+      .btn:hover .tip, .btn:focus-visible .tip { opacity: 1; transform: translate3d(0, -50%, 0); }
       @media (max-width: 760px) {
         .shell { flex-direction: column-reverse; align-items: flex-end; gap: 8px; }
         .rail { flex-direction: row; padding-top: 0; }
         .card { width: 92vw; height: 82vh; }
+        .tip { right: 0; top: calc(100% + 8px); transform: translate3d(0, -4px, 0); }
+        .btn:hover .tip, .btn:focus-visible .tip { transform: translate3d(0, 0, 0); }
       }
     </style>
     <div class="scrim">
@@ -209,10 +234,26 @@
     const card = root.querySelector('.card');
     const iframe = root.querySelector('iframe');
     const [bClose, bTab, bPopup, bCopy] = root.querySelectorAll('.btn');
-    bClose.title = `${labels.closePeek} (Esc)`;
-    bTab.title = expandShortcut ? `${labels.openAsTab} (${expandShortcut})` : labels.openAsTab;
-    bPopup.title = labels.openInPopup;
-    bCopy.title = labels.copyUrl;
+    const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+    const tabKey = expandShortcut || (isMac ? '⌘O' : 'Ctrl+O');
+    const attachTip = (btn, text, key) => {
+      const tip = document.createElement('span');
+      tip.className = 'tip';
+      tip.append(document.createElement('span'));
+      tip.firstChild.textContent = text;
+      if (key) {
+        const kbd = document.createElement('kbd');
+        kbd.textContent = key;
+        tip.append(kbd);
+      }
+      btn.setAttribute('aria-label', key ? `${text} (${key})` : text);
+      btn.append(tip);
+      return tip.firstChild;
+    };
+    attachTip(bClose, labels.closePeek, 'Esc');
+    attachTip(bTab, labels.openAsTab, tabKey);
+    attachTip(bPopup, labels.openInPopup);
+    const copyTipText = attachTip(bCopy, labels.copyUrl);
 
     scrim.addEventListener('click', (e) => {
       if (e.target === scrim) closeOverlay();
@@ -239,14 +280,15 @@
     bClose.addEventListener('click', () => closeOverlay());
     bTab.addEventListener('click', () => expandOverlayToTab());
     bPopup.addEventListener('click', () => fallbackOverlayToPopup());
+    const copySvg = bCopy.querySelector('svg');
+    const linkPath = copySvg.innerHTML;
     bCopy.addEventListener('click', () => {
       navigator.clipboard?.writeText(overlayUrl).catch(() => {});
-      bCopy.title = labels.copied;
-      bCopy.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3.5 8.5l3 3 6-6.5"/></svg>';
+      copyTipText.textContent = labels.copied;
+      copySvg.innerHTML = '<path d="M3.5 8.5l3 3 6-6.5" stroke-width="2"/>';
       setTimeout(() => {
-        bCopy.title = labels.copyUrl;
-        bCopy.innerHTML =
-          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6.5 9.5l3-3M5.3 10.7a2.5 2.5 0 0 1 0-3.5l1.4-1.4a2.5 2.5 0 0 1 3.5 0M10.7 5.3a2.5 2.5 0 0 1 0 3.5l-1.4 1.4a2.5 2.5 0 0 1-3.5 0"/></svg>';
+        copyTipText.textContent = labels.copyUrl;
+        copySvg.innerHTML = linkPath;
       }, 1200);
     });
 
@@ -301,10 +343,15 @@
   addEventListener(
     'keydown',
     (e) => {
-      if (overlay && e.key === 'Escape') {
+      if (!overlay) return;
+      if (e.key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
         closeOverlay();
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        expandOverlayToTab();
       }
     },
     true,
