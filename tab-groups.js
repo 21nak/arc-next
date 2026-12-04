@@ -139,7 +139,7 @@ async function findMatchingDomainGroup(tab) {
 
   const candidates = new Map();
   for (const candidate of tabs) {
-    if (candidate.id === tab.id || candidate.groupId == null || candidate.groupId === TAB_GROUP_NONE) continue;
+    if (candidate.id === tab.id || candidate.pinned || candidate.groupId == null || candidate.groupId === TAB_GROUP_NONE) continue;
     if (spaceGroupIds.has(candidate.groupId)) continue;
     const score = candidates.get(candidate.groupId) ?? { matchingTabs: 0, distance: Number.POSITIVE_INFINITY };
     if (getWebHostname(candidate.pendingUrl || candidate.url) === hostname) {
@@ -156,7 +156,7 @@ async function findMatchingDomainGroup(tab) {
 }
 
 async function joinMatchingDomainGroup(tab) {
-  if (tab.id == null) return false;
+  if (tab.id == null || tab.pinned) return false;
   const groupId = await findMatchingDomainGroup(tab);
   if (groupId == null) return false;
   if (tab.groupId === groupId) return true;
@@ -172,6 +172,7 @@ async function joinMatchingDomainGroup(tab) {
 }
 
 async function createGroupForMatchingOrphan(tab) {
+  if (tab.pinned) return false;
   const hostname = getWebHostname(tab.pendingUrl || tab.url);
   if (!hostname || tab.id == null || tab.windowId == null) return false;
 
@@ -262,7 +263,7 @@ async function dissolveIfLonely(groupId) {
   if (await isManagedSpaceGroup(groupId)) return;
 
   const tabs = await chrome.tabs.query({ groupId }).catch(() => null);
-  if (!tabs || tabs.length !== 1 || tabs[0].id == null) return;
+  if (tabs?.length !== 1 || tabs[0].id == null || tabs[0].pinned) return;
   try {
     await chrome.tabs.ungroup(tabs[0].id);
   } catch (err) {
@@ -290,7 +291,7 @@ export function registerTabGroupPolicies() {
   });
 
   chrome.tabs.onCreated.addListener((tab) => {
-    if (tab.id == null) return;
+    if (tab.id == null || tab.pinned) return;
     watchNewborn(tab.id);
     void waitForOpenedFromPage(tab.id).then((openedFromPage) => {
       if (openedFromPage) void groupFromPage(tab);
