@@ -98,6 +98,38 @@
   let overlayIframe = null;
   let overlayUrl = '';
   let closingTimer = 0;
+  let savedScroll = null;
+
+  function lockHostScroll() {
+    if (savedScroll) return;
+    const html = document.documentElement;
+    const body = document.body;
+    savedScroll = {
+      htmlOverflow: html.style.overflow,
+      htmlOverscroll: html.style.overscrollBehavior,
+      bodyOverflow: body ? body.style.overflow : null,
+      bodyOverscroll: body ? body.style.overscrollBehavior : null,
+    };
+    html.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
+    if (body) {
+      body.style.overflow = 'hidden';
+      body.style.overscrollBehavior = 'none';
+    }
+  }
+
+  function unlockHostScroll() {
+    if (!savedScroll) return;
+    const html = document.documentElement;
+    const body = document.body;
+    html.style.overflow = savedScroll.htmlOverflow;
+    html.style.overscrollBehavior = savedScroll.htmlOverscroll;
+    if (body && savedScroll.bodyOverflow !== null) {
+      body.style.overflow = savedScroll.bodyOverflow;
+      body.style.overscrollBehavior = savedScroll.bodyOverscroll;
+    }
+    savedScroll = null;
+  }
 
   function expandOverlayToTab() {
     if (!overlay || !overlayUrl) return;
@@ -119,6 +151,7 @@
     overlay = null;
     overlayIframe = null;
     overlayUrl = '';
+    unlockHostScroll();
     chrome.runtime.sendMessage({ peekOverlayEnd: true });
     if (immediate) {
       hostEl.remove();
@@ -142,6 +175,7 @@
       .scrim {
         position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
         background: rgb(10 12 18 / .44); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+        overscroll-behavior: contain;
         opacity: 0; transition: opacity 180ms ease-out;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
@@ -163,6 +197,7 @@
       @media (prefers-color-scheme: dark) { .card { background: #181a20; } }
       iframe {
         display: block; width: 100%; height: 100%; border: 0; background: transparent;
+        overscroll-behavior: contain;
         opacity: 0; transition: opacity 160ms ease-out;
       }
       .card.loaded iframe { opacity: 1; }
@@ -263,6 +298,8 @@
     scrim.addEventListener(
       'wheel',
       (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         if (e.target !== scrim || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
         swipeX += e.deltaX;
         clearTimeout(swipeReset);
@@ -274,7 +311,7 @@
           closeOverlay();
         }
       },
-      { passive: true },
+      { passive: false },
     );
 
     bClose.addEventListener('click', () => closeOverlay());
@@ -293,6 +330,7 @@
     });
 
     iframe.addEventListener('load', () => card.classList.add('loaded'));
+    lockHostScroll();
     document.documentElement.append(hostEl);
     overlay = hostEl;
     overlayIframe = iframe;
