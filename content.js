@@ -1,15 +1,36 @@
 {
   // Wrapped in a block: after the extension reloads this script is injected into the same page again, and
   // block-scoped variables do not clash with the previous copy.
-  // Only active in pinned tabs: a click on a link to another host opens in a peek window instead.
   let lockedHost = null;
   let told = false;
+  let peekMode = 'overlay';
+  let peekLongPress = true;
+  let expandShortcut = '';
+  let labels = {
+    openAsTab: 'Open as Tab',
+    openInPopup: 'Open in Popup',
+    copyUrl: 'Copy Link',
+    copied: 'Copied',
+    closePeek: 'Close',
+  };
 
   chrome.runtime.sendMessage({ query: true }, (r) => {
     void chrome.runtime.lastError;
-    if (!told) lockedHost = r?.lockedHost || null; // the reply can arrive after a "just pinned" notice; do not overwrite it with a stale value
-    if (r?.peek) peekBar(r.key, r.label);
+    if (!r) return;
+    if (!told) lockedHost = r.lockedHost || null; // the reply can arrive after a "just pinned" notice; do not overwrite it with a stale value
+    if (r.peekMode) peekMode = r.peekMode;
+    if (typeof r.peekLongPress === 'boolean') peekLongPress = r.peekLongPress;
+    if (typeof r.key === 'string') expandShortcut = r.key;
+    if (r.labels) labels = { ...labels, ...r.labels };
+    if (r.peek) peekBar(r.key, r.label);
   });
+
+  chrome.storage.onChanged.addListener((c, area) => {
+    if (area !== 'local') return;
+    if (c.peekMode) peekMode = c.peekMode.newValue || 'overlay';
+    if (c.peekLongPress) peekLongPress = !!c.peekLongPress.newValue;
+  });
+
   chrome.runtime.onMessage.addListener((msg, _, respond) => {
     if ('lockedHost' in msg) {
       told = true;
@@ -20,9 +41,17 @@
       respond(true);
     }
     if (msg.peek) peekBar(msg.key, msg.label);
+    if (msg.openOverlay) {
+      openOverlay(msg.openOverlay);
+      respond(true);
+    }
+    if (msg.expandOverlay && overlay) {
+      expandOverlayToTab();
+      respond(true);
+    }
   });
 
-  // In a peek window: Arc's "Open as Tab" bar at the bottom. A closed shadow root keeps the page's CSS out.
+  // In a popup peek window: Arc's "Open as Tab" bar at the bottom + Esc to dismiss.
   let bar = null;
   function peekBar(key, label) {
     if (bar) return;
@@ -45,6 +74,201 @@
     if (key) root.querySelector('button').append(Object.assign(document.createElement('kbd'), { textContent: key }));
     root.querySelector('button').addEventListener('click', () => chrome.runtime.sendMessage({ expand: true }));
     document.documentElement.append(bar);
+    addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        const el = document.activeElement;
+        if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+        chrome.runtime.sendMessage({ closePopupPeek: true });
+      },
+      true,
+    );
+  }
+
+  // Arc-style in-page Peek overlay: GPU-composited spring modal with one-click fallback to a native popup window.
+  let overlay = null;
+  let overlayIframe = null;
+  let overlayUrl = '';
+  let closingTimer = 0;
+
+  function expandOverlayToTab() {
+    if (!overlay || !overlayUrl) return;
+    const url = overlayUrl;
+    closeOverlay(true);
+    chrome.runtime.sendMessage({ openTab: url });
+  }
+
+  function fallbackOverlayToPopup() {
+    if (!overlay || !overlayUrl) return;
+    const url = overlayUrl;
+    closeOverlay(true);
+    chrome.runtime.sendMessage({ open: url });
+  }
+
+  function closeOverlay(immediate = false) {
+    if (!overlay) return;
+    const hostEl = overlay;
+    overlay = null;
+    overlayIframe = null;
+    overlayUrl = '';
+    chrome.runtime.sendMessage({ peekOverlayEnd: true });
+    if (immediate) {
+      hostEl.remove();
+      return;
+    }
+    hostEl.dataset.state = 'closing';
+    clearTimeout(closingTimer);
+    closingTimer = setTimeout(() => hostEl.remove(), 170);
+  }
+
+  function openOverlay(url) {
+    if (!chrome.runtime?.id) return;
+    if (overlay) closeOverlay(true);
+    overlayUrl = url;
+
+    const hostEl = document.createElement('arc-next-peek-overlay');
+    hostEl.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;z-index:2147483646!important;';
+    const root = hostEl.attachShadow({ mode: 'closed' });
+    root.innerHTML = `<style>
+      :host { all: initial; }
+      .scrim {
+        position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+        background: rgb(10 12 18 / .44); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+        opacity: 0; transition: opacity 180ms ease-out;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      .shell {
+        position: relative; display: flex; align-items: flex-start; gap: 10px;
+        transform: translate3d(0, 14px, 0) scale(.965); opacity: 0;
+        transition: transform 240ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease-out;
+        will-change: transform, opacity;
+      }
+      :host([data-state="open"]) .scrim { opacity: 1; }
+      :host([data-state="open"]) .shell { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+      :host([data-state="closing"]) .scrim { opacity: 0; transition: opacity 150ms ease-in; }
+      :host([data-state="closing"]) .shell { transform: translate3d(0, 10px, 0) scale(.97); opacity: 0; transition: transform 150ms ease-in, opacity 140ms ease-in; }
+      .card {
+        position: relative; width: min(84vw, 1180px); height: 86vh; border-radius: 14px; overflow: hidden;
+        background: #fff;
+        box-shadow: 0 0 0 1px rgb(255 255 255 / .18), 0 24px 68px rgb(0 0 0 / .42);
+      }
+      @media (prefers-color-scheme: dark) { .card { background: #181a20; } }
+      iframe {
+        display: block; width: 100%; height: 100%; border: 0; background: transparent;
+        opacity: 0; transition: opacity 160ms ease-out;
+      }
+      .card.loaded iframe { opacity: 1; }
+      .spinner {
+        position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+        pointer-events: none; transition: opacity 140ms ease-out;
+      }
+      .card.loaded .spinner { opacity: 0; }
+      .ring {
+        width: 26px; height: 26px; border-radius: 50%;
+        border: 2.5px solid rgb(128 134 148 / .25); border-top-color: rgb(128 134 148 / .85);
+        animation: spin .75s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .rail {
+        display: flex; flex-direction: column; gap: 8px; padding-top: 2px;
+      }
+      .btn {
+        all: unset; width: 34px; height: 34px; border-radius: 999px; cursor: pointer;
+        display: flex; align-items: center; justify-content: center;
+        color: #fff; background: rgb(32 35 44 / .82); backdrop-filter: blur(12px);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18), 0 4px 14px rgb(0 0 0 / .28);
+        transition: transform 140ms cubic-bezier(.22, 1, .36, 1), background 140ms ease;
+      }
+      .btn:hover { background: rgb(52 56 68 / .94); transform: scale(1.06); }
+      .btn:active { transform: scale(.96); }
+      .btn:focus-visible { outline: 2px solid #8cabe4; outline-offset: 2px; }
+      .btn svg { width: 15px; height: 15px; }
+      @media (max-width: 760px) {
+        .shell { flex-direction: column-reverse; align-items: flex-end; gap: 8px; }
+        .rail { flex-direction: row; padding-top: 0; }
+        .card { width: 92vw; height: 82vh; }
+      }
+    </style>
+    <div class="scrim">
+      <div class="shell">
+        <div class="card">
+          <div class="spinner"><div class="ring"></div></div>
+          <iframe referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        </div>
+        <div class="rail">
+          <button type="button" class="btn" data-act="close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+          <button type="button" class="btn" data-act="tab"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 3h4v4M13 3L8 8M7 4H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V9"/></svg></button>
+          <button type="button" class="btn" data-act="popup"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="3.5" width="11" height="9" rx="1.8"/><path d="M2.5 6.5h11"/></svg></button>
+          <button type="button" class="btn" data-act="copy"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6.5 9.5l3-3M5.3 10.7a2.5 2.5 0 0 1 0-3.5l1.4-1.4a2.5 2.5 0 0 1 3.5 0M10.7 5.3a2.5 2.5 0 0 1 0 3.5l-1.4 1.4a2.5 2.5 0 0 1-3.5 0"/></svg></button>
+        </div>
+      </div>
+    </div>`;
+
+    const scrim = root.querySelector('.scrim');
+    const card = root.querySelector('.card');
+    const iframe = root.querySelector('iframe');
+    const [bClose, bTab, bPopup, bCopy] = root.querySelectorAll('.btn');
+    bClose.title = `${labels.closePeek} (Esc)`;
+    bTab.title = expandShortcut ? `${labels.openAsTab} (${expandShortcut})` : labels.openAsTab;
+    bPopup.title = labels.openInPopup;
+    bCopy.title = labels.copyUrl;
+
+    scrim.addEventListener('click', (e) => {
+      if (e.target === scrim) closeOverlay();
+    });
+    let swipeX = 0;
+    let swipeReset = 0;
+    scrim.addEventListener(
+      'wheel',
+      (e) => {
+        if (e.target !== scrim || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+        swipeX += e.deltaX;
+        clearTimeout(swipeReset);
+        swipeReset = setTimeout(() => {
+          swipeX = 0;
+        }, 160);
+        if (Math.abs(swipeX) > 120) {
+          swipeX = 0;
+          closeOverlay();
+        }
+      },
+      { passive: true },
+    );
+
+    bClose.addEventListener('click', () => closeOverlay());
+    bTab.addEventListener('click', () => expandOverlayToTab());
+    bPopup.addEventListener('click', () => fallbackOverlayToPopup());
+    bCopy.addEventListener('click', () => {
+      navigator.clipboard?.writeText(overlayUrl).catch(() => {});
+      bCopy.title = labels.copied;
+      bCopy.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3.5 8.5l3 3 6-6.5"/></svg>';
+      setTimeout(() => {
+        bCopy.title = labels.copyUrl;
+        bCopy.innerHTML =
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6.5 9.5l3-3M5.3 10.7a2.5 2.5 0 0 1 0-3.5l1.4-1.4a2.5 2.5 0 0 1 3.5 0M10.7 5.3a2.5 2.5 0 0 1 0 3.5l-1.4 1.4a2.5 2.5 0 0 1-3.5 0"/></svg>';
+      }, 1200);
+    });
+
+    iframe.addEventListener('load', () => card.classList.add('loaded'));
+    document.documentElement.append(hostEl);
+    overlay = hostEl;
+    overlayIframe = iframe;
+
+    requestAnimationFrame(() => {
+      if (overlay === hostEl) hostEl.dataset.state = 'open';
+    });
+
+    // Enable per-tab DNR header stripping before loading the target URL so blocked sites render on first try.
+    chrome.runtime.sendMessage({ peekOverlayStart: true }, () => {
+      void chrome.runtime.lastError;
+      if (overlay === hostEl) iframe.src = url;
+    });
+  }
+
+  function triggerPeek(url) {
+    if (peekMode === 'popup') chrome.runtime.sendMessage({ open: url });
+    else openOverlay(url);
   }
 
   // ⌘T overlay: a transparent full-viewport iframe holding the extension's own page, isolated from the page's
@@ -64,28 +288,109 @@
     document.documentElement.append(frame);
     frame.focus();
   }
+
   addEventListener('message', (e) => {
     if (frame && e.source === frame.contentWindow && e.data === 'arc-next-close') togglePalette();
+    if (overlay && overlayIframe && e.source === overlayIframe.contentWindow && e.data?.arcNextPeek) {
+      if (e.data.arcNextPeek === 'close') closeOverlay();
+      else if (e.data.arcNextPeek === 'expand') expandOverlayToTab();
+      else if (e.data.arcNextPeek === 'nav' && typeof e.data.url === 'string' && /^https?:/.test(e.data.url)) overlayUrl = e.data.url;
+    }
   });
+
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (overlay && e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeOverlay();
+      }
+    },
+    true,
+  );
+
+  function webLinkFrom(event) {
+    const a = event.composedPath().find((n) => n.tagName === 'A' && n.href);
+    if (!a || a.hasAttribute('download')) return null;
+    try {
+      const url = new URL(a.href);
+      return /^https?:$/.test(url.protocol) ? { a, url } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Long-press any link (~420ms) to open Peek without needing a keyboard modifier.
+  let holdTimer = 0;
+  let holdStart = null;
+  let suppressClickUntil = 0;
+
+  const cancelHold = () => {
+    if (!holdTimer) return;
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+    holdStart = null;
+  };
+
+  addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!chrome.runtime?.id || !peekLongPress || e.button !== 0 || e.pointerType === 'touch' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const hit = webLinkFrom(e);
+      if (!hit) return;
+      cancelHold();
+      holdStart = { x: e.clientX, y: e.clientY };
+      holdTimer = setTimeout(() => {
+        holdTimer = 0;
+        holdStart = null;
+        suppressClickUntil = Date.now() + 500;
+        triggerPeek(hit.url.href);
+      }, 420);
+    },
+    true,
+  );
+
+  addEventListener(
+    'pointermove',
+    (e) => {
+      if (!holdStart) return;
+      if (Math.hypot(e.clientX - holdStart.x, e.clientY - holdStart.y) > 10) cancelHold();
+    },
+    true,
+  );
+  addEventListener('pointerup', cancelHold, true);
+  addEventListener('pointercancel', cancelHold, true);
+  addEventListener('dragstart', cancelHold, true);
 
   addEventListener(
     'click',
     (e) => {
-      // After an extension reload this old copy is dead (runtime.id is empty): do not intercept, let the link navigate.
-      if (!chrome.runtime?.id || !lockedHost || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const a = e.composedPath().find((n) => n.tagName === 'A' && n.href);
-      if (!a || a.target === '_blank') return;
-      let url;
-      try {
-        url = new URL(a.href);
-      } catch {
+      if (!chrome.runtime?.id) return;
+      if (Date.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         return;
       }
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey) return;
+      const hit = webLinkFrom(e);
+      if (!hit) return;
+
+      // Shift + Click peeks any web link on any page.
+      if (e.shiftKey) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        triggerPeek(hit.url.href);
+        return;
+      }
+
+      // In pinned tabs, a plain click on an external link opens in Peek.
+      if (!lockedHost || hit.a.target === '_blank') return;
       // Leave links to the pinned host alone, and links to the current page's own host (e.g. after a redirect to a sign-in page).
-      if (!/^https?:$/.test(url.protocol) || url.hostname === lockedHost || url.hostname === location.hostname) return;
+      if (hit.url.hostname === lockedHost || hit.url.hostname === location.hostname) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      chrome.runtime.sendMessage({ open: url.href });
+      triggerPeek(hit.url.href);
     },
     true,
   );

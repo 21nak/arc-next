@@ -30,6 +30,9 @@
   #when { margin-left: auto; font-weight: 600; color: var(--blue); }
   input[type="range"] { width: 100%; margin: 4px 0 0; accent-color: var(--blue); cursor: pointer; }
   .ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); }
+  .peek-card { display: flex; flex-direction: column; }
+  .peek-card .row + .row { border-top: 1px dashed var(--line); }
+  input[type="checkbox"] { margin-left: auto; width: 16px; height: 16px; accent-color: var(--blue); cursor: pointer; }
   nav { display: flex; flex-direction: column; margin-top: 4px; padding: 0 6px; }
   nav button { all: unset; cursor: pointer; display: flex; align-items: center; min-height: 40px; color: var(--blue); font-weight: 600; }
   nav button + button { border-top: 1px dashed var(--line); }
@@ -53,6 +56,18 @@
   </div>
   <input type="range" id="hours" min="0" max="4" step="1">
   <div class="ticks" aria-hidden="true"><span>Off</span><span>12h</span><span>1d</span><span>3d</span><span>7d</span></div>
+</div>
+<div class="card peek-card">
+  <div class="row">
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 7h6M5 10h4"/></svg>
+    <label for="peek-mode" id="l-peek-mode">Peek mode</label>
+    <select id="peek-mode"></select>
+  </div>
+  <div class="row">
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.5l2.5 1.5"/></svg>
+    <label for="peek-hold" id="l-peek-hold">Long-press link to Peek</label>
+    <input type="checkbox" id="peek-hold">
+  </div>
 </div>
 <nav>
   <button type="button" id="shortcuts"></button>

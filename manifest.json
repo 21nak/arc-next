@@ -4,7 +4,20 @@
   "short_name": "arc-next",
   "version": "0.4.1",
   "description": "Arc-style sidebar on Chrome's native vertical tabs, no side panel. Favorites, Spaces, command bar, auto-archive & Arc import.",
-  "permissions": ["tabs", "tabGroups", "storage", "sessions", "alarms", "bookmarks", "history", "favicon", "search", "scripting"],
+  "permissions": [
+    "tabs",
+    "tabGroups",
+    "storage",
+    "sessions",
+    "alarms",
+    "bookmarks",
+    "history",
+    "favicon",
+    "search",
+    "scripting",
+    "contextMenus",
+    "declarativeNetRequestWithHostAccess"
+  ],
   "background": {
     "service_worker": "background.js",
     "type": "module"
@@ -13,6 +26,12 @@
     {
       "matches": ["http://*/*", "https://*/*"],
       "js": ["content.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["peek-frame.js"],
+      "all_frames": true,
       "run_at": "document_start"
     },
     {

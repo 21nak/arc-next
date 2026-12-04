@@ -177,6 +177,7 @@ chrome.tabs.onReplaced.addListener((added, removed) => {
 
 const closedGroups = new Set();
 chrome.tabs.onRemoved.addListener((tabId, { isWindowClosing, windowId }) => {
+  clearPeekFrame(tabId);
   update(async ({ locks, orphans, homes }) => {
     const url = locks[tabId];
     const home = homes[tabId];
@@ -299,7 +300,49 @@ async function palette() {
   chrome.tabs.create({});
 }
 
-// Arc's Peek: a link out of a pinned tab opens in a floating window over this one, gone once you click back.
+// Per-tab session DNR rule: strips frame-blocking headers only for sub_frames inside a tab with an active Peek overlay.
+const peekRuleId = (tabId) => 100000 + (tabId % 800000);
+async function enablePeekFrame(tabId) {
+  const id = peekRuleId(tabId);
+  await chrome.declarativeNetRequest
+    .updateSessionRules({
+      removeRuleIds: [id],
+      addRules: [
+        {
+          id,
+          priority: 1,
+          action: {
+            type: 'modifyHeaders',
+            responseHeaders: [
+              { header: 'x-frame-options', operation: 'remove' },
+              { header: 'content-security-policy', operation: 'remove' },
+            ],
+          },
+          condition: {
+            tabIds: [tabId],
+            resourceTypes: ['sub_frame'],
+          },
+        },
+      ],
+    })
+    .catch(() => {});
+}
+function clearPeekFrame(tabId) {
+  chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [peekRuleId(tabId)] }).catch(() => {});
+}
+
+const peekLabels = async () => {
+  await ready;
+  return {
+    openAsTab: t('openAsTab'),
+    openInPopup: t('openInPopup'),
+    copyUrl: t('copyUrl'),
+    copied: t('copied'),
+    closePeek: t('closePeek'),
+  };
+};
+
+// Arc's Peek: popup engine opens a floating window over this one, gone once you click back.
 async function peek(url, windowId) {
   const w = await chrome.windows.get(windowId);
   const width = Math.round(w.width * 0.8);
@@ -327,33 +370,76 @@ chrome.windows.onFocusChanged.addListener(async (id) => {
   for (const p of gone) chrome.windows.remove(p.id).catch(() => {});
 });
 
-// ⌘O or the page's "Open as Tab" bar in a peek: keep the page as a normal tab in the window it came from. Chrome cannot move a tab out of a
-// popup window, so the URL is reopened there; scroll position and form input do not come along.
+// ⌘O or the "Open as Tab" button: promotes either a popup Peek window or an in-page Peek overlay to a normal tab.
 async function expand(windowId) {
   const win = await (windowId ? chrome.windows.get(windowId, { populate: true }) : chrome.windows.getLastFocused({ populate: true }));
   const { peeks = [] } = await chrome.storage.session.get('peeks');
   const p = peeks.find((x) => x.id === win.id);
   const url = win.tabs?.[0]?.url;
-  if (!p || !url) return;
-  await chrome.storage.session.set({ peeks: peeks.filter((x) => x !== p) });
-  const from = await chrome.windows.get(p.from).catch(() => null);
-  await chrome.tabs.create(from ? { url, windowId: from.id } : { url });
-  if (from) await chrome.windows.update(from.id, { focused: true });
-  chrome.windows.remove(win.id).catch(() => {});
+  if (p && url) {
+    await chrome.storage.session.set({ peeks: peeks.filter((x) => x !== p) });
+    const from = await chrome.windows.get(p.from).catch(() => null);
+    await chrome.tabs.create(from ? { url, windowId: from.id } : { url });
+    if (from) await chrome.windows.update(from.id, { focused: true });
+    chrome.windows.remove(win.id).catch(() => {});
+    return;
+  }
+  const tab = await activeTab();
+  if (tab) chrome.tabs.sendMessage(tab.id, { expandOverlay: true }).catch(() => {});
 }
 
 chrome.commands.onCommand.addListener((cmd) => ({ palette, reset, relock, space, clear, expand: () => expand() })[cmd]?.());
+
+async function syncPeekMenu() {
+  await ready;
+  await chrome.contextMenus.removeAll().catch(() => {});
+  chrome.contextMenus.create({ id: 'peek-link', title: t('peekLinkMenu'), contexts: ['link'] }, () => void chrome.runtime.lastError);
+}
+
+chrome.storage.onChanged.addListener((c) => {
+  if (c.lang) syncPeekMenu();
+});
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId !== 'peek-link' || !info.linkUrl || !isWeb(info.linkUrl) || !tab) return;
+  const { peekMode = 'overlay' } = await chrome.storage.local.get({ peekMode: 'overlay' });
+  if (peekMode === 'popup' || !isWeb(tab.url)) return peek(info.linkUrl, tab.windowId);
+  const show = () => chrome.tabs.sendMessage(tab.id, { openOverlay: info.linkUrl }).catch(() => false);
+  if (await show()) return;
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }).catch(() => {});
+  if (!(await show())) peek(info.linkUrl, tab.windowId);
+});
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   const tab = sender.tab;
   if (!tab) return;
   if (msg.open) {
     peek(msg.open, tab.windowId);
+  } else if (msg.peekOverlayStart) {
+    enablePeekFrame(tab.id).then(() => respond({ ok: true }));
+    return true;
+  } else if (msg.peekOverlayEnd) {
+    clearPeekFrame(tab.id);
+  } else if (msg.openTab) {
+    chrome.tabs.create({ url: msg.openTab, windowId: tab.windowId, index: tab.index + 1, active: true }).catch(() => {});
+  } else if (msg.closePopupPeek) {
+    isPeek(tab.windowId).then((yes) => {
+      if (yes) chrome.windows.remove(tab.windowId).catch(() => {});
+    });
   } else if (msg.expand) {
     expand(tab.windowId);
   } else if (msg.query) {
-    Promise.all([getState(), isPeek(tab.windowId), expandKey(), ready]).then(([{ locks }, peek, key]) =>
-      respond({ lockedHost: locks[tab.id] ? host(locks[tab.id]) : null, peek, key, label: t('openAsTab') }),
+    Promise.all([getState(), isPeek(tab.windowId), expandKey(), peekLabels(), chrome.storage.local.get({ peekMode: 'overlay', peekLongPress: true })]).then(
+      ([{ locks }, peekWin, key, labels, prefs]) =>
+        respond({
+          lockedHost: locks[tab.id] ? host(locks[tab.id]) : null,
+          peek: peekWin,
+          key,
+          label: labels.openAsTab,
+          labels,
+          peekMode: prefs.peekMode,
+          peekLongPress: prefs.peekLongPress,
+        }),
     );
     return true;
   }
@@ -363,6 +449,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 const boot = () => {
   update(() => false);
   chrome.alarms.create('today', { periodInMinutes: 10 });
+  syncPeekMenu();
 };
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   boot();
