@@ -6,7 +6,7 @@
 
 import { MARK } from './lib.js';
 
-const TAB_GROUP_NONE = chrome.tabGroups.TAB_GROUP_ID_NONE;
+const TAB_GROUP_NONE = chrome.tabGroups?.TAB_GROUP_ID_NONE ?? -1;
 const FROM_PAGE_WAIT_MS = 220;
 const NEWBORN_TTL_MS = 5000;
 const EJECT_DELAYS_MS = [40, 120, 250, 500, 1000, 2000];
@@ -286,7 +286,7 @@ export function registerTabGroupPolicies() {
     startupGraceUntil = Date.now() + STARTUP_GRACE_MS;
   });
 
-  chrome.webNavigation.onCreatedNavigationTarget.addListener((details) => {
+  chrome.webNavigation?.onCreatedNavigationTarget?.addListener((details) => {
     if (details.tabId >= 0) markFromPage(details.tabId);
   });
 

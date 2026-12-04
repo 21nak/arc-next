@@ -456,10 +456,14 @@ const boot = () => {
 };
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   boot();
-  // An update or reload leaves open pages with a dead content.js: give locked tabs a fresh one so their links
-  // still open in a peek without the user reloading each page.
-  const { locks } = await getState();
-  for (const id of Object.keys(locks)) chrome.scripting.executeScript({ target: { tabId: Number(id) }, files: ['content.js'] }).catch(() => {});
+  // An update or reload leaves open pages with a dead content.js: re-inject into every open web tab so Peek
+  // and shortcuts keep working immediately without manually refreshing each tab.
+  const openTabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] }).catch(() => []);
+  for (const tab of openTabs) {
+    if (tab.id == null) continue;
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }).catch(() => {});
+    chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['peek-frame.js'] }).catch(() => {});
+  }
   // First-run walkthrough, shown once. The flag guards against "install" firing again for the same profile.
   if (reason !== 'install' || (await chrome.storage.local.get('welcomed')).welcomed) return;
   await chrome.storage.local.set({ welcomed: true });
